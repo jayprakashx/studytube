@@ -57,7 +57,8 @@ app.get("/api/v1/health", async (req, res, next) => {
       message: "StudyTube API is running and connected to MySQL",
     });
   } catch (err) {
-    next(new AppError("Database connection failed", 500));
+    console.error("DB_ERROR:", err);
+    next(new AppError(`Database connection failed: ${err.message}`, 500));
   }
 });
 
