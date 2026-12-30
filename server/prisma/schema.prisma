@@ -1,0 +1,284 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model bookmarks {
+  id         Int      @id @default(autoincrement())
+  user_id    Int
+  video_id   Int
+  created_at DateTime @default(now())
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  videos     videos   @relation(fields: [video_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, video_id])
+  @@index([video_id], map: "bookmarks_video_id_fkey")
+}
+
+model categories {
+  id              Int               @id @default(autoincrement())
+  name            String            @unique @db.VarChar(100)
+  slug            String            @unique @db.VarChar(100)
+  description     String?           @db.Text
+  is_active       Boolean           @default(true)
+  channels        channels[]
+  filter_keywords filter_keywords[]
+  playlists       playlists[]
+  study_sessions  study_sessions[]
+  videos          videos[]
+}
+
+model channels {
+  id                  Int             @id @default(autoincrement())
+  youtube_channel_id  String          @unique @db.VarChar(64)
+  name                String          @db.VarChar(200)
+  status              channels_status @default(PENDING)
+  primary_category_id Int?
+  last_synced_at      DateTime        @default(now())
+  categories          categories?     @relation(fields: [primary_category_id], references: [id])
+  videos              videos[]
+
+  @@index([primary_category_id], map: "channels_primary_category_id_fkey")
+  @@index([status])
+}
+
+model filter_keywords {
+  id          Int                  @id @default(autoincrement())
+  keyword     String               @db.VarChar(100)
+  type        filter_keywords_type
+  weight      Int                  @default(1)
+  category_id Int?
+  is_active   Boolean              @default(true)
+  categories  categories?          @relation(fields: [category_id], references: [id])
+
+  @@unique([keyword, type])
+  @@index([category_id], map: "filter_keywords_category_id_fkey")
+}
+
+model playlist_videos {
+  id          Int       @id @default(autoincrement())
+  playlist_id Int
+  video_id    Int
+  position    Int       @default(0)
+  added_at    DateTime  @default(now())
+  playlists   playlists @relation(fields: [playlist_id], references: [id], onDelete: Cascade)
+  videos      videos    @relation(fields: [video_id], references: [id], onDelete: Cascade)
+
+  @@unique([playlist_id, video_id])
+  @@index([video_id], map: "playlist_videos_video_id_fkey")
+}
+
+model playlists {
+  id              Int               @id @default(autoincrement())
+  user_id         Int
+  category_id     Int?
+  title           String            @db.VarChar(150)
+  description     String?           @db.Text
+  created_at      DateTime          @default(now())
+  playlist_videos playlist_videos[]
+  categories      categories?       @relation(fields: [category_id], references: [id])
+  users           users             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([category_id], map: "playlists_category_id_fkey")
+  @@index([user_id], map: "playlists_user_id_fkey")
+}
+
+model search_cache {
+  id             Int      @id @default(autoincrement())
+  query_hash     String   @unique @db.VarChar(64)
+  query_text     String   @db.VarChar(255)
+  video_ids_json Json
+  expires_at     DateTime
+  created_at     DateTime @default(now())
+
+  @@index([expires_at])
+}
+
+model study_sessions {
+  id               Int                   @id @default(autoincrement())
+  user_id          Int
+  video_id         Int?
+  category_id      Int?
+  duration_seconds Int                   @default(0)
+  source           study_sessions_source @default(FOCUS_TIMER)
+  started_at       DateTime              @default(now())
+  ended_at         DateTime?
+  categories       categories?           @relation(fields: [category_id], references: [id])
+  users            users                 @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  videos           videos?               @relation(fields: [video_id], references: [id])
+
+  @@index([category_id], map: "study_sessions_category_id_fkey")
+  @@index([user_id], map: "study_sessions_user_id_fkey")
+  @@index([video_id], map: "study_sessions_video_id_fkey")
+}
+
+model users {
+  id                                             Int              @id @default(autoincrement())
+  name                                           String           @db.VarChar(100)
+  email                                          String           @unique @db.VarChar(255)
+  password_hash                                  String           @db.VarChar(255)
+  role                                           users_role       @default(USER)
+  avatar_url                                     String?          @db.VarChar(500)
+  created_at                                     DateTime         @default(now())
+  bookmarks                                      bookmarks[]
+  doubt_replies                                  doubt_replies[]
+  doubts                                         doubts[]
+  playlists                                      playlists[]
+  study_rooms                                    study_rooms[]
+  study_sessions                                 study_sessions[]
+  video_reports_video_reports_reviewed_byTousers video_reports[]  @relation("video_reports_reviewed_byTousers")
+  video_reports_video_reports_user_idTousers     video_reports[]  @relation("video_reports_user_idTousers")
+  watch_history                                  watch_history[]
+  watch_progress                                 watch_progress[]
+}
+
+model video_reports {
+  id                                     Int                  @id @default(autoincrement())
+  user_id                                Int
+  video_id                               Int
+  reason                                 String               @db.VarChar(255)
+  status                                 video_reports_status @default(OPEN)
+  reviewed_by                            Int?
+  created_at                             DateTime             @default(now())
+  users_video_reports_reviewed_byTousers users?               @relation("video_reports_reviewed_byTousers", fields: [reviewed_by], references: [id])
+  users_video_reports_user_idTousers     users                @relation("video_reports_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade)
+  videos                                 videos               @relation(fields: [video_id], references: [id], onDelete: Cascade)
+
+  @@index([reviewed_by], map: "video_reports_reviewed_by_fkey")
+  @@index([status])
+  @@index([user_id], map: "video_reports_user_id_fkey")
+  @@index([video_id], map: "video_reports_video_id_fkey")
+}
+
+model videos {
+  id                Int                      @id @default(autoincrement())
+  youtube_video_id  String                   @unique @db.VarChar(32)
+  title             String                   @db.VarChar(300)
+  description       String?                  @db.Text
+  thumbnail_url     String                   @db.VarChar(500)
+  duration_seconds  Int                      @default(0)
+  channel_id        Int
+  category_id       Int?
+  edu_score         Decimal                  @default(0.00) @db.Decimal(5, 2)
+  is_embeddable     Boolean                  @default(true)
+  moderation_status videos_moderation_status @default(ACTIVE)
+  last_synced_at    DateTime                 @default(now())
+  bookmarks         bookmarks[]
+  doubts            doubts[]
+  playlist_videos   playlist_videos[]
+  study_sessions    study_sessions[]
+  video_reports     video_reports[]
+  categories        categories?              @relation(fields: [category_id], references: [id])
+  channels          channels                 @relation(fields: [channel_id], references: [id], onDelete: Cascade)
+  watch_history     watch_history[]
+  watch_progress    watch_progress[]
+
+  @@index([category_id])
+  @@index([channel_id], map: "videos_channel_id_fkey")
+  @@index([moderation_status])
+}
+
+model watch_history {
+  id              Int      @id @default(autoincrement())
+  user_id         Int
+  video_id        Int
+  last_watched_at DateTime @default(now())
+  users           users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  videos          videos   @relation(fields: [video_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, video_id])
+  @@index([user_id, last_watched_at])
+  @@index([video_id], map: "watch_history_video_id_fkey")
+}
+
+model watch_progress {
+  id                    Int      @id @default(autoincrement())
+  user_id               Int
+  video_id              Int
+  watched_seconds       Int      @default(0)
+  last_position_seconds Int      @default(0)
+  is_completed          Boolean  @default(false)
+  updated_at            DateTime
+  users                 users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  videos                videos   @relation(fields: [video_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, video_id])
+  @@index([video_id], map: "watch_progress_video_id_fkey")
+}
+
+model doubts {
+  id                Int             @id @default(autoincrement())
+  user_id           Int
+  video_id          Int
+  timestamp_seconds Int
+  content           String          @db.Text
+  created_at        DateTime        @default(now())
+  users             users           @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  videos            videos          @relation(fields: [video_id], references: [id], onDelete: Cascade)
+  doubt_replies     doubt_replies[]
+
+  @@index([video_id, timestamp_seconds])
+  @@index([user_id], map: "doubts_user_id_fkey")
+}
+
+model doubt_replies {
+  id         Int      @id @default(autoincrement())
+  doubt_id   Int
+  user_id    Int
+  content    String   @db.Text
+  created_at DateTime @default(now())
+  doubts     doubts   @relation(fields: [doubt_id], references: [id], onDelete: Cascade)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([doubt_id], map: "doubt_replies_doubt_id_fkey")
+  @@index([user_id], map: "doubt_replies_user_id_fkey")
+}
+
+model study_rooms {
+  id              Int      @id @default(autoincrement())
+  room_code       String   @unique @db.VarChar(32)
+  title           String   @db.VarChar(150)
+  active_video_id String?  @db.VarChar(32)
+  host_id         Int
+  created_at      DateTime @default(now())
+  users           users    @relation(fields: [host_id], references: [id], onDelete: Cascade)
+
+  @@index([host_id], map: "study_rooms_host_id_fkey")
+}
+
+enum filter_keywords_type {
+  ALLOW
+  BLOCK
+}
+
+enum channels_status {
+  APPROVED
+  PENDING
+  REJECTED
+}
+
+enum users_role {
+  USER
+  ADMIN
+}
+
+enum video_reports_status {
+  OPEN
+  REVIEWED
+  DISMISSED
+  ACTIONED
+}
+
+enum study_sessions_source {
+  PLAYER_HEARTBEAT
+  FOCUS_TIMER
+}
+
+enum videos_moderation_status {
+  ACTIVE
+  FLAGGED
+  BLOCKED
+}
